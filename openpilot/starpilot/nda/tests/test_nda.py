@@ -9,6 +9,7 @@ import unittest
 
 from openpilot.starpilot.longitudinal.cruise_ceiling import CruiseCeiling, select_cruise_ceiling
 from openpilot.starpilot.nda.ceiling import (
+  LongCtrlState,
   NDA_MAX_AGE_NS,
   build_nda_authority,
   combine_cruise_ceilings,
@@ -21,7 +22,7 @@ from openpilot.starpilot.nda.state import (
   calculate_current_speed,
   normalize_road_limit_speed,
 )
-from openpilot.starpilot.nda.transport import NdaUdpTransport, make_broadcast_message
+from openpilot.starpilot.nda.transport import NdaUdpTransport, TransportStartBackoff, make_broadcast_message
 from openpilot.starpilot.speed_limits.acceptance import Authority, LongitudinalOwner, Mode, authority_is_valid
 
 
@@ -42,7 +43,7 @@ def _enabled_config(**overrides) -> NdaConfig:
 def _make_fake_sm(*, now_ns: int, nda_alive: bool = True, nda_valid: bool = True,
                   nda_age_ns: int = 50_000_000, nda_ceiling_mps: float = 25.0,
                   nda_dry_run: bool = False, op_long: bool = True,
-                  long_control_state: str = "pid", car_long_active: bool = True,
+                  long_control_state=LongCtrlState.pid, car_long_active: bool = True,
                   car_lat_active: bool = True, selfdrive_enabled: bool = True,
                   car_control_enabled: bool = True, stock_cruise_enabled: bool = False,
                   gas_pressed: bool = False):
@@ -457,6 +458,47 @@ class TestNdaUdpTransport(unittest.TestCase):
     finally:
       transport.stop()
 
+  def test_transport_start_backoff_and_one_shot_warning(self):
+    class FlakyTransport:
+      def __init__(self):
+        self.running = False
+        self.attempts = 0
+        self.should_fail = True
+
+      def start(self):
+        self.attempts += 1
+        if self.should_fail:
+          raise OSError("Address already in use")
+        self.running = True
+
+    transport = FlakyTransport()
+    backoff = TransportStartBackoff(initial_delay_s=1.0, max_delay_s=4.0)
+    warnings = []
+
+    # First attempt at t=10.0 fails -> warns once, next retry at 11.0
+    self.assertFalse(backoff.ensure_started(transport, 10.0, on_error=warnings.append))
+    self.assertEqual(transport.attempts, 1)
+    self.assertEqual(len(warnings), 1)
+
+    # Immediate next frames (< 11.0) are skipped (no per-frame retry)
+    self.assertFalse(backoff.ensure_started(transport, 10.05, on_error=warnings.append))
+    self.assertFalse(backoff.ensure_started(transport, 10.95, on_error=warnings.append))
+    self.assertEqual(transport.attempts, 1)
+
+    # At t=11.0 retries -> fails without repeating warning, next retry at 13.0 (2.0s)
+    self.assertFalse(backoff.ensure_started(transport, 11.0, on_error=warnings.append))
+    self.assertEqual(transport.attempts, 2)
+    self.assertEqual(len(warnings), 1)
+    self.assertFalse(backoff.ensure_started(transport, 12.9, on_error=warnings.append))
+    self.assertEqual(transport.attempts, 2)
+
+    # At t=13.0 succeeds -> resets backoff & warning flag
+    transport.should_fail = False
+    self.assertTrue(backoff.ensure_started(transport, 13.0, on_error=warnings.append))
+    self.assertEqual(transport.attempts, 3)
+    self.assertFalse(backoff.warned)
+    self.assertEqual(backoff.delay_s, 1.0)
+
 
 class TestNdaPlannerdIntegration(unittest.TestCase):
   def test_authority_validity_for_three_vehicle_cases(self):
@@ -476,6 +518,15 @@ class TestNdaPlannerdIntegration(unittest.TestCase):
     self.assertTrue(authority_is_valid(auth1b))
     self.assertEqual(auth1b.mode, Mode.LONGITUDINAL_ONLY)
     self.assertTrue(auth1b.can_control)
+
+    # 1c. OP longitudinal with LongCtrlState.off -> host_long is False
+    cp1c, sm1c = _make_fake_sm(now_ns=now_ns, op_long=True, long_control_state=LongCtrlState.off,
+                               car_long_active=True, car_lat_active=True)
+    auth1c = build_nda_authority(cp1c, sm1c, now_ns)
+    self.assertTrue(authority_is_valid(auth1c))
+    self.assertFalse(auth1c.longitudinal_active)
+    self.assertFalse(auth1c.can_control)
+    self.assertIsNone(nda_cruise_ceiling(cp1c, sm1c, now_ns))
 
     # 2. Lateral only (OP long off, stock cruise off)
     cp2, sm2 = _make_fake_sm(now_ns=now_ns, op_long=False, car_long_active=False,

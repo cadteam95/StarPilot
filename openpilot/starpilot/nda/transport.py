@@ -21,6 +21,8 @@ BROADCAST_INTERVAL_S = 1.0
 UNICAST_FALLBACK_TIMEOUT_S = 5.0
 RECV_SOCKET_TIMEOUT_S = 0.5
 RECV_BUFFER_SIZE = 4096
+START_RETRY_INITIAL_S = 1.0
+START_RETRY_MAX_S = 30.0
 
 
 def get_local_ip() -> str | None:
@@ -255,3 +257,38 @@ class NdaUdpTransport:
       return target_ip
     except OSError:
       return None
+
+
+class TransportStartBackoff:
+  """Exponential retry backoff with one-shot warning callback for UDP socket bind failures."""
+
+  def __init__(self, *, initial_delay_s: float = START_RETRY_INITIAL_S,
+               max_delay_s: float = START_RETRY_MAX_S) -> None:
+    self.initial_delay_s = float(initial_delay_s)
+    self.max_delay_s = float(max_delay_s)
+    self.next_retry_mono = 0.0
+    self.delay_s = self.initial_delay_s
+    self.warned = False
+
+  def reset(self) -> None:
+    self.next_retry_mono = 0.0
+    self.delay_s = self.initial_delay_s
+    self.warned = False
+
+  def ensure_started(self, transport: Any, now_mono: float, *, on_error=None) -> bool:
+    if transport.running:
+      return True
+    if now_mono < self.next_retry_mono:
+      return False
+    try:
+      transport.start()
+    except OSError as exc:
+      if not self.warned:
+        if on_error is not None:
+          on_error(exc)
+        self.warned = True
+      self.next_retry_mono = now_mono + self.delay_s
+      self.delay_s = min(self.delay_s * 2.0, self.max_delay_s)
+      return False
+    self.reset()
+    return True

@@ -7,8 +7,9 @@ import time
 import openpilot.cereal.messaging as messaging
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
+from openpilot.common.swaglog import cloudlog
 from openpilot.starpilot.nda.state import DistanceTracker, NdaConfig, NdaStateMachine
-from openpilot.starpilot.nda.transport import BROADCAST_INTERVAL_S, NdaUdpTransport
+from openpilot.starpilot.nda.transport import BROADCAST_INTERVAL_S, NdaUdpTransport, TransportStartBackoff
 
 
 PARAM_REFRESH_INTERVAL_S = 1.0
@@ -83,10 +84,18 @@ class NdaDaemon:
     self.is_onroad = True
     self._last_param_refresh_mono = 0.0
     self._next_broadcast_mono = 0.0
+    self._start_backoff = TransportStartBackoff()
     self._running = True
 
   def stop(self, *_args) -> None:
     self._running = False
+
+  def _ensure_transport_started(self, now_mono: float) -> bool:
+    return self._start_backoff.ensure_started(
+      self.transport,
+      now_mono,
+      on_error=lambda e: cloudlog.warning(f"ndad: failed to start UDP transport: {e}"),
+    )
 
   def _refresh_params(self, now_mono: float) -> None:
     if self._last_param_refresh_mono > 0.0 and (now_mono - self._last_param_refresh_mono) < PARAM_REFRESH_INTERVAL_S:
@@ -111,14 +120,11 @@ class NdaDaemon:
         if not self.config.enabled:
           if self.transport.running:
             self.transport.stop()
+          self._start_backoff.reset()
           self.distance_tracker.reset()
           snapshot = self.state_machine.step(delta_dist=0.0, now_mono=now_mono, config=self.config)
         else:
-          if not self.transport.running:
-            try:
-              self.transport.start()
-            except OSError:
-              pass
+          self._ensure_transport_started(now_mono)
 
           delta_dist = 0.0
           gas_pressed = False

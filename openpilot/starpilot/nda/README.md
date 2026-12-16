@@ -72,10 +72,11 @@ python3 -c 'from openpilot.common.params import Params; p=Params(); p.put_bool("
 
 - 고속도로 카메라/구간단속 및 일반도로 방지턱 구간을 주행한 뒤 rlog의 `ndaState`를 확인합니다.
 - 중점 확인 항목:
-  1. `active == True` 및 UDP 연결 안정성
-  2. `roadcate` 수신 여부 및 방지턱 감지 여부
-  3. 앱 거리 갱신 주기/출렁임 (필요 시 `state.py`의 `ENABLE_DIST_SMOOTHING = True` 전환)
-  4. 아이오닉 6 `vCruise` vs `vCruiseCluster` 오차
+  1. `active == True` 및 UDP 연결 안정성 (브로드캐스트의 `navi_http_port=7711`을 앱이 연결 판정에 쓰는지, 발견 실패 여부 포함)
+  2. 앱이 `nRoadLimitSpeed`(또는 SDI 키)를 항상 보내는지 (SDI 없는 keepalive 패킷 때문에 슬롯이 유지되는지 확인)
+  3. `roadcate` 수신 여부 및 방지턱 감지 여부
+  4. 앱 거리 갱신 주기/출렁임 (필요 시 `state.py`의 `ENABLE_DIST_SMOOTHING = True` 전환)
+  5. 아이오닉 6 `vCruise` vs `vCruiseCluster` 오차
 
 ### 실차 2단계: 실제 감속 적용 (저감속 시작)
 

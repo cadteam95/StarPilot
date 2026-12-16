@@ -6,6 +6,16 @@ from dataclasses import replace
 from openpilot.starpilot.longitudinal.cruise_ceiling import CruiseCeiling
 from openpilot.starpilot.speed_limits import acceptance as acc
 
+try:
+  from opendbc.car.structs import car
+  LongCtrlState = car.CarControl.Actuators.LongControlState
+except ImportError:
+  class LongCtrlState:  # type: ignore[no-redef]
+    off = "off"
+    pid = "pid"
+    stopping = "stopping"
+    starting = "starting"
+
 
 NDA_MAX_AGE_NS = 2_000_000_000  # 2.0s freshness guard alongside sm.alive['ndaState']
 DEFAULT_SERVICE_FREQS = {
@@ -51,7 +61,7 @@ def build_nda_authority(CP, sm, now_ns: int) -> acc.Authority:
   selfdrive = sm["selfdriveState"]
   car_control = sm["carControl"]
 
-  long_active = str(controls.longControlState) != "off" if controls_fresh else False
+  long_active = controls.longControlState != LongCtrlState.off if controls_fresh else False
   host_long = bool(CP.openpilotLongitudinalControl and long_active and car_control_fresh and
                    car_control.longActive and selfdrive.enabled and car_fresh and selfdrive_fresh)
   long_enabled = bool(car_fresh and controls_fresh and selfdrive_fresh and car_control_fresh and
