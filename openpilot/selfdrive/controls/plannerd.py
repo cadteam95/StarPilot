@@ -40,6 +40,7 @@ from openpilot.starpilot.feature_capabilities import longitudinal_supported
 from openpilot.starpilot.conditional_mode.projection import paired_clocks_ns
 from openpilot.starpilot.conditional_mode.ui_action import observation as ui_manual_observation
 from openpilot.starpilot.longitudinal.cruise_ceiling import CurveCeiling
+from openpilot.starpilot.nda.ceiling import combine_cruise_ceilings, nda_cruise_ceiling
 from openpilot.starpilot.feature_runtime import enabled as feature_enabled, requested as feature_requested, slc_transport_capable
 import time
 
@@ -402,8 +403,8 @@ def starpilot_main():
   if force_stop_owner is not None and 'slcVisionObservation' not in optional_slc:
     optional_slc.append('slcVisionObservation')
   subscribed_services.extend(optional_slc)
-  subscribed_services.append('starpilotNavigation')
-  optional_conditional = ['starpilotNavigation'] + (['starpilotRadarState'] if conditional_host is not None else []) + optional_slc
+  subscribed_services.extend(['starpilotNavigation', 'ndaState'])
+  optional_conditional = ['starpilotNavigation', 'ndaState'] + (['starpilotRadarState'] if conditional_host is not None else []) + optional_slc
   if downhill_available:
     subscribed_services.append('deviceMotion')
     optional_conditional.append('deviceMotion')
@@ -481,6 +482,7 @@ def starpilot_main():
         slc_output = slc_lifecycle.step(sm, now_ns, pending_slc_actions, pending_slc_cruise, drive_changed=drive_changed,
           wheel_override_blocked=wheel_override_blocked(force_stop_owner, curve_host, curve_backlog=bool(pending_curve_events)))
         cruise_ceiling = slc_output.result.ceiling if slc_output is not None else None
+        cruise_ceiling = combine_cruise_ceilings(cruise_ceiling, nda_cruise_ceiling(CP, sm, now_ns))
         if slc_output is not None:
           planner_status = slc_output.message
         needs_clock = conditional_host is not None or traffic_owner is not None or force_stop_owner is not None or mode_owner is not None

@@ -451,4 +451,11 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"JetlinkSpec", {PERSISTENT | DONT_LOG, JSON}},
     {"JetlinkProgress", {CLEAR_ON_MANAGER_START | DONT_LOG, JSON}},
     {"Version", {PERSISTENT, STRING}},
+    {"NdaEnabled", {PERSISTENT, BOOL, "0"}},
+    {"NdaDryRun", {PERSISTENT, BOOL, "1"}},
+    {"NdaSpeedCtrlEnd", {PERSISTENT, INT, "7"}},
+    {"NdaSpeedDecelRate", {PERSISTENT, INT, "100"}},
+    {"NdaSpeedBumpSpeed", {PERSISTENT, INT, "35"}},
+    {"NdaSpeedBumpTime", {PERSISTENT, INT, "1"}},
+    {"NdaSpeedSafetyFactor", {PERSISTENT, INT, "105"}},
 };

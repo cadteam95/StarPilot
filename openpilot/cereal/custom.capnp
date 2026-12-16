@@ -1621,3 +1621,14 @@ struct LiveTrackingResponseWitness @0xdaa1a9f0d8968e31 {
  residualRmse @6 :Float64; validUntilMonoTime @7 :UInt64;
 }
 
+struct NdaState @0xc3db36d5e5a899ad {
+  active @0 :Bool;
+  sdiType @1 :Int32;
+  limitKph @2 :Float32;
+  distM @3 :Float32;
+  ceilingMps @4 :Float32;
+  sectionActive @5 :Bool;
+  dryRun @6 :Bool;
+  source @7 :Text;
+}
+
