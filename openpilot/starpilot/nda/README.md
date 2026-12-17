@@ -50,7 +50,7 @@ scons -j$(nproc)
 sudo reboot
 ```
 
-> `custom.capnp`, `log.capnp`, `params_keys.h`가 변경되었으므로 최초 전환 시 **`scons` 재빌드가 필수**입니다.
+> `custom.capnp`, `log.capnp`, `params_keys.h`가 변경되었으므로 최초 전환 시 **`scons` 재빌드가 필수**입니다. 이 `nda` 브랜치에서는 부팅 시 자동 빌드가 실행되도록 `prebuilt` 마커 파일을 제거해 두었습니다.
 
 ### 방법 B: 클린 재설치
 
@@ -109,4 +109,6 @@ git checkout nda
 git rebase upstream/stable
 ```
 
-- **필수 확인**: `openpilot/cereal/log.capnp`의 `Event` union에서 `@154`를 upstream이 신규 필드로 선점했는지 반드시 확인하세요. 충돌 시 더 뒤의 빈 ordinal로 이동하고 `scons` 재빌드가 필요합니다.
+- **필수 확인**:
+  1. `openpilot/cereal/log.capnp`의 `Event` union에서 `@154`를 upstream이 신규 필드로 선점했는지 반드시 확인하세요. 충돌 시 더 뒤의 빈 ordinal로 이동하고 `scons` 재빌드가 필요합니다.
+  2. `stable`에 커밋된 `prebuilt` 파일이 리베이스/머지 시 다시 살아나지 않았는지 확인하세요 (`prebuilt`가 있으면 부팅 시 `./build.py`가 건너뛰어집니다).
